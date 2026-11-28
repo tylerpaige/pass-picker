@@ -5,6 +5,7 @@ import {
   copyToClipboard,
   renameEntry,
   editEntry,
+  listItems,
 } from "../lib/pass";
 import type { ParsedEntry } from "../lib/pass";
 import PathTree from "./PathTree";
@@ -272,7 +273,7 @@ export default function EntryView({
                 <>
                   <span className="min-w-0 font-mono text-[15px] tracking-widest text-[var(--color-datum-text)] [overflow-wrap:anywhere]">
                     {revealed.has(fieldIndex)
-                      ? field.value
+                      ? <FieldValue value={field.value} />
                       : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
                   </span>
                   <div className="ml-auto flex items-center gap-1.5">
@@ -294,7 +295,7 @@ export default function EntryView({
                 </>
               ) : (
                 <span className="min-w-0 font-mono text-[15px] text-[var(--color-datum-text)] [overflow-wrap:anywhere]">
-                  {field.value}
+                  <FieldValue value={field.value} />
                 </span>
               )}
             </FieldBlock>
@@ -333,6 +334,25 @@ export default function EntryView({
       )}
     </div>
   );
+}
+
+function FieldValue({ value }: { value: string }) {
+  const items = listItems(value);
+  if (items) {
+    return (
+      <ul className="flex flex-col gap-1">
+        {items.map((item, i) => (
+          <li key={i} className="flex gap-2">
+            <span aria-hidden className="opacity-50">
+              {"\u2022"}
+            </span>
+            <span className="min-w-0">{item}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  return <span className="whitespace-pre-wrap">{value}</span>;
 }
 
 function IconButton({

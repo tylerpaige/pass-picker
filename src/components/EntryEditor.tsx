@@ -12,8 +12,12 @@ import {
   insertEntry,
   renameEntry,
   copyToClipboard,
+  parseAttributes,
+  serializeAttributes,
+  type Attribute,
 } from "../lib/pass";
 import PathTree from "./PathTree";
+import AttributesGrid from "./AttributesGrid";
 
 interface EntryEditorProps {
   entryName: string | null;
@@ -92,7 +96,7 @@ export default function EntryEditor({
   const [name, setName] = useState(entryName || initialPath || "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
-  const [attributes, setAttributes] = useState("");
+  const [attributes, setAttributes] = useState<Attribute[]>([]);
   const [length, setLength] = useState(12);
   const [specialChars, setSpecialChars] = useState("!@#$%^&*()_");
   const [generatorOpen, setGeneratorOpen] = useState(false);
@@ -148,7 +152,7 @@ export default function EntryEditor({
             raw.trimEnd()
           );
           setCurrentPassword(pw);
-          setAttributes(attrs);
+          setAttributes(parseAttributes(attrs));
           setLoading(false);
         })
         .catch((err) => {
@@ -176,6 +180,10 @@ export default function EntryEditor({
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        // An attribute cell being edited handles its own escape
+        if ((e.target as HTMLElement | null)?.closest?.("[data-cell-editor]")) {
+          return;
+        }
         if (showSuggestions) {
           setShowSuggestions(false);
           return;
@@ -203,6 +211,8 @@ export default function EntryEditor({
         ) {
           return;
         }
+        // The attributes grid handles its own arrow navigation
+        if (focusedField === "attributes") return;
 
         e.preventDefault();
         const current =
@@ -251,7 +261,10 @@ export default function EntryEditor({
       return;
     }
 
-    const content = joinContent(finalPassword, attributes);
+    const content = joinContent(
+      finalPassword,
+      serializeAttributes(attributes)
+    );
 
     setLoading(true);
     setError(null);
@@ -606,20 +619,24 @@ export default function EntryEditor({
             }
             theme={theme}
           >
-            <textarea
-              ref={setFieldRef("attributes")}
-              value={attributes}
-              onChange={(e) => setAttributes(e.target.value)}
+            <div
               onFocus={() => setFocusedField("attributes")}
-              onBlur={() =>
-                setFocusedField((f) => (f === "attributes" ? null : f))
-              }
-              placeholder={
-                "username: user@example.com\nurl: https://example.com"
-              }
-              rows={5}
-              className={`${inputClass} min-h-[120px] resize-y leading-relaxed`}
-            />
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                  setFocusedField((f) => (f === "attributes" ? null : f));
+                }
+              }}
+            >
+              <AttributesGrid
+                attributes={attributes}
+                onChange={setAttributes}
+                onExitUp={() =>
+                  focusField(fieldOrder[fieldOrder.indexOf("attributes") - 1])
+                }
+                gridRef={setFieldRef("attributes")}
+                theme={theme}
+              />
+            </div>
           </FormField>
         </div>
       </div>
