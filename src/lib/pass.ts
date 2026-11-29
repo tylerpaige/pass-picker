@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 
 export async function listEntries(): Promise<string[]> {
   return invoke<string[]>("list_entries");
@@ -52,6 +52,10 @@ export async function gitPush(): Promise<void> {
 
 export async function copyToClipboard(text: string): Promise<void> {
   await writeText(text);
+}
+
+export async function readClipboard(): Promise<string> {
+  return readText();
 }
 
 export interface EntryField {

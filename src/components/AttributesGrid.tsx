@@ -5,7 +5,12 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { copyToClipboard, listItems, type Attribute } from "../lib/pass";
+import {
+  copyToClipboard,
+  listItems,
+  readClipboard,
+  type Attribute,
+} from "../lib/pass";
 
 type Col = 0 | 1;
 
@@ -124,6 +129,18 @@ export default function AttributesGrid({
     return { row: Math.floor(idx / 2), col: (idx % 2) as Col };
   }
 
+  // Pasting replaces the cell's contents, like typing does
+  function pasteIntoActive() {
+    readClipboard()
+      .then((text) => {
+        text = text.replace(/\r\n?/g, "\n");
+        // Keys are a single line
+        if (col === 0) text = text.replace(/\n+/g, " ").trim();
+        if (text) startEdit(text);
+      })
+      .catch(() => {});
+  }
+
   function startEdit(initial?: string) {
     editOriginal.current = cellValue(row, col);
     if (initial !== undefined) setCell(row, col, initial);
@@ -188,6 +205,11 @@ export default function AttributesGrid({
         e.preventDefault();
         copyActive();
         return;
+      case "v":
+        if (!meta) break;
+        e.preventDefault();
+        pasteIntoActive();
+        return;
       case "Backspace":
       case "Delete":
         e.preventDefault();
@@ -241,19 +263,6 @@ export default function AttributesGrid({
         stopEdit();
         const next = step(e.key === "Tab" && e.shiftKey ? -1 : 1);
         if (next) moveTo(next.row, next.col);
-        return;
-      }
-      case "ArrowUp":
-      case "ArrowDown": {
-        const up = e.key === "ArrowUp";
-        // Within multi-line text, only leave the cell from its first/last line
-        const onEdge = up
-          ? !el.value.slice(0, el.selectionStart ?? 0).includes("\n")
-          : !el.value.slice(el.selectionEnd ?? 0).includes("\n");
-        if (!onEdge) return;
-        e.preventDefault();
-        stopEdit();
-        moveVertical(up ? -1 : 1);
         return;
       }
       case ":":
@@ -416,10 +425,10 @@ export default function AttributesGrid({
       <ul
         className={`list-disc pl-4 font-mono text-[12px] ${theme.label} opacity-80`}
       >
-        <li>enter to edit</li>
+        <li>enter to edit, enter again to finish (esc cancels)</li>
         <li>shift+enter for a new line</li>
         <li>start lines with - for a list</li>
-        <li>cmd+c copies a cell, or the selected list item</li>
+        <li>cmd+c copies a cell or the selected list item, cmd+v pastes into a cell</li>
         <li>cmd+backspace deletes row</li>
       </ul>
     </div>
