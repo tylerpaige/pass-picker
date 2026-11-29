@@ -3,7 +3,7 @@
 # entries, for taking README screenshots. Your real store and GPG keys are
 # never touched; everything lives in a temp dir that is deleted on exit.
 #
-#   npm run demo                      # build demo store, run `tauri dev`
+#   pnpm demo                         # build demo store, run `tauri dev`
 #   scripts/demo.sh pass ls           # run any command in the demo env instead
 
 set -euo pipefail
@@ -88,5 +88,5 @@ if [ "$#" -gt 0 ]; then
   "$@"
 else
   echo "Launching Pass Picker with demo store at $PASSWORD_STORE_DIR"
-  npm run tauri dev
+  pnpm tauri dev
 fi

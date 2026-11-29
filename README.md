@@ -51,14 +51,14 @@ gpgconf --kill gpg-agent
 ## Development
 
 ```bash
-npm install
-npm run tauri dev
+pnpm install
+pnpm tauri dev
 ```
 
 ## Build
 
 ```bash
-npm run tauri build
+pnpm tauri build
 ```
 
 The built app and `.dmg` will be in `src-tauri/target/release/bundle/`.
