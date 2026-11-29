@@ -5,7 +5,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import type { Attribute } from "../lib/pass";
+import { copyToClipboard, listItems, type Attribute } from "../lib/pass";
 
 type Col = 0 | 1;
 
@@ -28,10 +28,11 @@ export default function AttributesGrid({
 }) {
   // Always keep one blank row at the end for adding new attributes
   const rows = [...attributes, { key: "", value: "" }];
-  const [active, setActive] = useState<{ row: number; col: Col }>({
-    row: 0,
-    col: 0,
-  });
+  // `item` is the selected line within a list value
+  const [active, setActive] = useState<{ row: number; col: Col; item: number }>(
+    { row: 0, col: 0, item: 0 }
+  );
+  const [copied, setCopied] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const editOriginal = useRef("");
   const pendingFocus = useRef(false);
@@ -41,6 +42,8 @@ export default function AttributesGrid({
 
   const row = Math.min(active.row, rows.length - 1);
   const col = active.col;
+  const items = col === 1 ? listItems(rows[row].value) : null;
+  const item = items ? Math.min(active.item, items.length - 1) : 0;
   const editText = editing ? (col === 0 ? rows[row].key : rows[row].value) : "";
 
   // Grow the value textarea to fit its content and restore the caret after
@@ -96,9 +99,23 @@ export default function AttributesGrid({
     moveTo(Math.min(r, attributes.length - 1), col);
   }
 
-  function moveTo(r: number, c: Col) {
+  function moveTo(r: number, c: Col, i = 0) {
     pendingFocus.current = true;
-    setActive({ row: Math.max(0, r), col: c });
+    setActive({ row: Math.max(0, r), col: c, item: i });
+  }
+
+  function copyActive() {
+    const text = items ? items[item] : cellValue(row, col);
+    if (!text) return;
+    void copyToClipboard(text);
+    // Keys ending in "!" are secrets, so clear them like the password
+    const key = rows[row].key.trim();
+    if (key.length > 1 && key.endsWith("!")) {
+      setTimeout(() => void copyToClipboard(""), 45000);
+    }
+    const id = `${row}:${col}:${item}`;
+    setCopied(id);
+    setTimeout(() => setCopied((c) => (c === id ? null : c)), 600);
   }
 
   function step(dir: 1 | -1): { row: number; col: Col } | null {
@@ -124,17 +141,27 @@ export default function AttributesGrid({
       onExitUp();
       return;
     }
-    moveTo(Math.min(row + dir, rows.length - 1), col);
+    const next = Math.min(row + dir, rows.length - 1);
+    // Entering a list from below lands on its last item
+    const nextItems = col === 1 ? listItems(rows[next].value) : null;
+    moveTo(next, col, dir === -1 && nextItems ? nextItems.length - 1 : 0);
   }
 
   function handleNavKey(e: KeyboardEvent) {
     const meta = e.metaKey || e.ctrlKey;
     switch (e.key) {
       case "ArrowUp":
-      case "ArrowDown":
+      case "ArrowDown": {
         e.preventDefault();
-        moveVertical(e.key === "ArrowUp" ? -1 : 1);
+        const dir = e.key === "ArrowUp" ? -1 : 1;
+        // Step through list items before leaving the cell
+        if (items && items[item + dir] !== undefined) {
+          moveTo(row, col, item + dir);
+          return;
+        }
+        moveVertical(dir);
         return;
+      }
       case "ArrowLeft":
         e.preventDefault();
         if (col === 1) moveTo(row, 0);
@@ -155,6 +182,11 @@ export default function AttributesGrid({
         if (meta) return;
         e.preventDefault();
         startEdit();
+        return;
+      case "c":
+        if (!meta) break;
+        e.preventDefault();
+        copyActive();
         return;
       case "Backspace":
       case "Delete":
@@ -254,6 +286,9 @@ export default function AttributesGrid({
                 const isActive = r === row && c === col;
                 const isEditing = isActive && editing;
                 const text = c === 0 ? attr.key : attr.value;
+                const cellItems = c === 1 ? listItems(text) : null;
+                const isCopied = (i: number) =>
+                  isActive && !editing && copied === `${r}:${c}:${i}`;
                 return (
                   <div
                     key={c}
@@ -266,7 +301,14 @@ export default function AttributesGrid({
                       if (isEditing) return;
                       e.preventDefault();
                       if (editing) setEditing(false);
-                      moveTo(r, c);
+                      const itemEl = (e.target as HTMLElement).closest(
+                        "[data-item]"
+                      );
+                      moveTo(
+                        r,
+                        c,
+                        itemEl ? Number(itemEl.getAttribute("data-item")) : 0
+                      );
                     }}
                     onDoubleClick={() => {
                       if (!isEditing) startEdit();
@@ -284,7 +326,14 @@ export default function AttributesGrid({
                     } ${
                       isEditing
                         ? "bg-black/20 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.6)]"
-                        : "focus:bg-white/10 focus:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.3)]"
+                        : `focus:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.3)] ${
+                            // List cells highlight the selected item instead
+                            cellItems
+                              ? ""
+                              : isCopied(0)
+                                ? "focus:bg-white/25"
+                                : "focus:bg-white/10"
+                          }`
                     }`}
                   >
                     {isEditing && c === 0 ? (
@@ -315,6 +364,24 @@ export default function AttributesGrid({
                         onBlur={() => setEditing(false)}
                         className="block w-full resize-none overflow-hidden bg-transparent p-0 outline-none [overflow-wrap:anywhere]"
                       />
+                    ) : cellItems ? (
+                      <span className="block">
+                        {text.split("\n").map((line, i) => (
+                          <span
+                            key={i}
+                            data-item={i}
+                            className={`-mx-1 block whitespace-pre-wrap rounded px-1 [overflow-wrap:anywhere] ${
+                              isActive && !editing && i === item
+                                ? isCopied(i)
+                                  ? "bg-white/25"
+                                  : "bg-white/10"
+                                : ""
+                            }`}
+                          >
+                            {line}
+                          </span>
+                        ))}
+                      </span>
                     ) : (
                       <span
                         className={`block ${
@@ -352,6 +419,7 @@ export default function AttributesGrid({
         <li>enter to edit</li>
         <li>shift+enter for a new line</li>
         <li>start lines with - for a list</li>
+        <li>cmd+c copies a cell, or the selected list item</li>
         <li>cmd+backspace deletes row</li>
       </ul>
     </div>

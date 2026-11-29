@@ -100,6 +100,7 @@ export default function EntryEditor({
   const [length, setLength] = useState(12);
   const [specialChars, setSpecialChars] = useState("!@#$%^&*()_");
   const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [copied, setCopied] = useState<"current" | "password" | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -137,6 +138,13 @@ export default function EntryEditor({
     requestAnimationFrame(() => {
       fieldRefs.current[id]?.focus();
     });
+  }
+
+  function copyPassword(which: "current" | "password") {
+    void copyToClipboard(which === "current" ? currentPassword : password);
+    setTimeout(() => void copyToClipboard(""), 45000);
+    setCopied(which);
+    setTimeout(() => setCopied((c) => (c === which ? null : c)), 2000);
   }
 
   const regenerate = useCallback(() => {
@@ -463,24 +471,38 @@ export default function EntryEditor({
               ruleCoveredByPrevious={focusedField === "path"}
               theme={theme}
             >
-              <input
-                ref={setFieldRef("current")}
-                type="text"
-                readOnly
-                value={currentPassword}
-                onFocus={() => setFocusedField("current")}
-                onBlur={() =>
-                  setFocusedField((f) => (f === "current" ? null : f))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.metaKey && !e.ctrlKey) {
-                    e.preventDefault();
-                    void copyToClipboard(currentPassword);
-                    setTimeout(() => void copyToClipboard(""), 45000);
+              <div className="relative">
+                <input
+                  ref={setFieldRef("current")}
+                  type="text"
+                  readOnly
+                  value={currentPassword}
+                  onFocus={() => setFocusedField("current")}
+                  onBlur={() =>
+                    setFocusedField((f) => (f === "current" ? null : f))
                   }
-                }}
-                className={inputClass}
-              />
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === "c") &&
+                      !e.metaKey &&
+                      !e.ctrlKey
+                    ) {
+                      e.preventDefault();
+                      copyPassword("current");
+                    }
+                  }}
+                  className={`${inputClass} pr-11`}
+                />
+                <div className="absolute inset-y-1.5 right-1.5 flex">
+                  <InsetButton
+                    label="Copy current password"
+                    title="Copy (c)"
+                    onClick={() => copyPassword("current")}
+                  >
+                    {copied === "current" ? "\u2713" : "\u29C9"}
+                  </InsetButton>
+                </div>
+              </div>
             </FormField>
           )}
 
@@ -500,24 +522,54 @@ export default function EntryEditor({
             theme={theme}
           >
             <div className="flex flex-col gap-2">
-              <input
-                ref={setFieldRef("password")}
-                type="text"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onFocus={() => setFocusedField("password")}
-                onBlur={() =>
-                  setFocusedField((f) => (f === "password" ? null : f))
-                }
-                autoFocus={!isNew}
-                className={inputClass}
-              />
+              <div className="relative">
+                <input
+                  ref={setFieldRef("password")}
+                  type="text"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => {
+                    // cmd+c copies the whole password unless text is selected
+                    const el = e.currentTarget;
+                    if (
+                      e.key === "c" &&
+                      (e.metaKey || e.ctrlKey) &&
+                      el.selectionStart === el.selectionEnd
+                    ) {
+                      e.preventDefault();
+                      copyPassword("password");
+                    }
+                  }}
+                  onFocus={() => setFocusedField("password")}
+                  onBlur={() =>
+                    setFocusedField((f) => (f === "password" ? null : f))
+                  }
+                  autoFocus={!isNew}
+                  className={`${inputClass} pr-24`}
+                />
+                <div className="absolute inset-y-1.5 right-1.5 flex gap-4">
+                  <InsetButton
+                    label="Copy new password"
+                    title="Copy (cmd + c)"
+                    onClick={() => copyPassword("password")}
+                  >
+                    {copied === "password" ? "\u2713" : "\u29C9"}
+                  </InsetButton>
+                  <InsetButton
+                    label="Regenerate password"
+                    title="Regenerate (cmd + r)"
+                    onClick={regenerate}
+                  >
+                    {"\u21BB"}
+                  </InsetButton>
+                </div>
+              </div>
 
               <button
                 ref={setFieldRef("generate")}
                 type="button"
                 aria-expanded={generatorOpen}
-                className={`-mx-1 self-start px-1 font-mono text-[13px] ${theme.label} outline-none focus:bg-[var(--color-help-focus-bg)] focus:text-[var(--color-help-focus-text)]`}
+                className={`self-start font-mono text-[13px] ${theme.label} outline-none decoration-white decoration-2 underline-offset-4 focus:text-white focus:underline`}
                 onClick={() => setGeneratorOpen((open) => !open)}
                 onFocus={() => setFocusedField("generate")}
                 onBlur={() =>
@@ -691,5 +743,32 @@ function FormField({
         {children}
       </div>
     </div>
+  );
+}
+
+function InsetButton({
+  label,
+  title,
+  onClick,
+  children,
+}: {
+  label: string;
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={title}
+      // Keep focus in the input while clicking
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className="flex aspect-square items-center justify-center text-[16px] leading-none opacity-70 transition hover:opacity-100"
+    >
+      {children}
+    </button>
   );
 }

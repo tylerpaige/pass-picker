@@ -33,6 +33,8 @@ export default function EntryView({
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
   const [copiedField, setCopiedField] = useState<number | null>(null);
   const [focusedFieldIndex, setFocusedFieldIndex] = useState(0);
+  // Selected item within the focused field when its value is a list
+  const [focusedItem, setFocusedItem] = useState(0);
   const fieldRefs = useRef<Map<number, HTMLElement>>(new Map());
 
   const [isEditingName, setIsEditingName] = useState(false);
@@ -50,6 +52,7 @@ export default function EntryView({
     setRevealed(new Set());
     setShowGenerator(false);
     setFocusedFieldIndex(0);
+    setFocusedItem(0);
     getEntry(entryName)
       .then((raw) => {
         setEntry(parseEntry(raw));
@@ -69,10 +72,23 @@ export default function EntryView({
     ];
   }, [entry]);
 
-  async function handleCopy(index: number) {
+  // List items of a field, when it's a list the user can see
+  function visibleItems(index: number) {
+    const field = fields[index];
+    if (!field || (field.hidden && !revealed.has(index))) return null;
+    return listItems(field.value);
+  }
+
+  function focusField(index: number, item = 0) {
+    setFocusedFieldIndex(index);
+    setFocusedItem(item);
+  }
+
+  async function handleCopy(index: number, item?: number) {
     const field = fields[index];
     if (!field) return;
-    await copyToClipboard(field.value);
+    const items = item === undefined ? null : visibleItems(index);
+    await copyToClipboard(items?.[item!] ?? field.value);
     setCopiedField(index);
     setTimeout(() => setCopiedField(null), 2000);
     if (field.hidden) {
@@ -81,6 +97,7 @@ export default function EntryView({
   }
 
   function toggleReveal(index: number) {
+    if (index === focusedFieldIndex) setFocusedItem(0);
     setRevealed((prev) => {
       const next = new Set(prev);
       if (next.has(index)) next.delete(index);
@@ -135,21 +152,26 @@ export default function EntryView({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
-      if (e.key === "ArrowDown") {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
-        setFocusedFieldIndex((prev) => Math.min(prev + 1, fields.length - 1));
-        return;
-      }
-
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setFocusedFieldIndex((prev) => Math.max(prev - 1, 0));
+        const dir = e.key === "ArrowUp" ? -1 : 1;
+        // Step through list items before moving to the next field
+        const items = visibleItems(focusedFieldIndex);
+        if (items && items[focusedItem + dir] !== undefined) {
+          setFocusedItem(focusedItem + dir);
+          return;
+        }
+        const next = focusedFieldIndex + dir;
+        if (next < 0 || next >= fields.length) return;
+        // Entering a list from below lands on its last item
+        const nextItems = visibleItems(next);
+        focusField(next, dir === -1 && nextItems ? nextItems.length - 1 : 0);
         return;
       }
 
       if (e.key === "Enter") {
         e.preventDefault();
-        handleCopy(focusedFieldIndex);
+        handleCopy(focusedFieldIndex, focusedItem);
         return;
       }
 
@@ -157,7 +179,7 @@ export default function EntryView({
       switch (key) {
         case "c": {
           e.preventDefault();
-          handleCopy(focusedFieldIndex);
+          handleCopy(focusedFieldIndex, focusedItem);
           break;
         }
         case "r": {
@@ -185,6 +207,8 @@ export default function EntryView({
     focused,
     fields,
     focusedFieldIndex,
+    focusedItem,
+    revealed,
     isEditingName,
     onRequestEdit,
     showGenerator,
@@ -265,16 +289,27 @@ export default function EntryView({
                 else fieldRefs.current.delete(fieldIndex);
               }}
               onClick={() => {
-                setFocusedFieldIndex(fieldIndex);
+                focusField(fieldIndex);
                 handleCopy(fieldIndex);
               }}
             >
               {field.hidden ? (
                 <>
                   <span className="min-w-0 font-mono text-[15px] tracking-widest text-[var(--color-datum-text)] [overflow-wrap:anywhere]">
-                    {revealed.has(fieldIndex)
-                      ? <FieldValue value={field.value} />
-                      : "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
+                    {revealed.has(fieldIndex) ? (
+                      <FieldValue
+                        value={field.value}
+                        selectedItem={
+                          focused && focusedFieldIndex === fieldIndex ? focusedItem : null
+                        }
+                        onItemClick={(i) => {
+                          focusField(fieldIndex, i);
+                          handleCopy(fieldIndex, i);
+                        }}
+                      />
+                    ) : (
+                      "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"
+                    )}
                   </span>
                   <div className="ml-auto flex items-center gap-1.5">
                     {fieldIndex === 0 && (
@@ -295,7 +330,16 @@ export default function EntryView({
                 </>
               ) : (
                 <span className="min-w-0 font-mono text-[15px] text-[var(--color-datum-text)] [overflow-wrap:anywhere]">
-                  <FieldValue value={field.value} />
+                  <FieldValue
+                    value={field.value}
+                    selectedItem={
+                      focused && focusedFieldIndex === fieldIndex ? focusedItem : null
+                    }
+                    onItemClick={(i) => {
+                      focusField(fieldIndex, i);
+                      handleCopy(fieldIndex, i);
+                    }}
+                  />
                 </span>
               )}
             </FieldBlock>
@@ -336,13 +380,31 @@ export default function EntryView({
   );
 }
 
-function FieldValue({ value }: { value: string }) {
+function FieldValue({
+  value,
+  selectedItem = null,
+  onItemClick,
+}: {
+  value: string;
+  selectedItem?: number | null;
+  onItemClick?: (index: number) => void;
+}) {
   const items = listItems(value);
   if (items) {
     return (
       <ul className="flex flex-col gap-1">
         {items.map((item, i) => (
-          <li key={i} className="flex gap-2">
+          <li
+            key={i}
+            onClick={(e) => {
+              if (!onItemClick) return;
+              e.stopPropagation();
+              onItemClick(i);
+            }}
+            className={`-mx-2 flex gap-2 rounded px-2 ${
+              i === selectedItem ? "bg-[var(--color-datum-text)]/15" : ""
+            }`}
+          >
             <span aria-hidden className="opacity-50">
               {"\u2022"}
             </span>
