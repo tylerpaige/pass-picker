@@ -243,10 +243,11 @@ export default function AttributesGrid({
             cellRefs.current.get(`${row}:${col}`)?.focus();
           }
         }}
-        className={`grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] overflow-hidden rounded-md ${theme.input} font-mono text-[14px] leading-6 outline-none`}
+        className={`grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] overflow-hidden rounded-md ${theme.input} font-mono text-[14px] leading-6 outline-none`}
       >
         {rows.map((attr, r) => {
           const isTrailing = r === rows.length - 1;
+          const isFirst = r === 0;
           return (
             <div key={r} className="group contents">
               {([0, 1] as Col[]).map((c) => {
@@ -271,9 +272,16 @@ export default function AttributesGrid({
                       if (!isEditing) startEdit();
                     }}
                     onKeyDown={isEditing ? undefined : handleNavKey}
-                    className={`min-w-0 px-3 py-2 outline-none ${
-                      r > 0 ? "border-t border-white/10" : ""
-                    } ${c === 1 ? "border-l border-white/10" : ""} ${
+                    className={`relative min-w-0 py-2 pl-3 outline-none ${
+                      c === 1 ? "pr-8" : "pr-3"
+                    } ${isFirst ? "" : "border-t border-white/10"} ${
+                      c === 1 ? "border-l border-white/10" : ""
+                    } ${
+                      // Corner cells round to match the table so focus outlines aren't clipped
+                      isFirst ? (c === 0 ? "rounded-tl-md" : "rounded-tr-md") : ""
+                    } ${
+                      isTrailing ? (c === 0 ? "rounded-bl-md" : "rounded-br-md") : ""
+                    } ${
                       isEditing
                         ? "bg-black/20 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.6)]"
                         : "focus:bg-white/10 focus:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.3)]"
@@ -318,27 +326,34 @@ export default function AttributesGrid({
                         {text || (isTrailing ? (c === 0 ? "key" : "value") : " ")}
                       </span>
                     )}
+                    {c === 1 && !isTrailing && (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label="Delete attribute"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onDoubleClick={(e) => e.stopPropagation()}
+                        onClick={() => deleteRow(r)}
+                        className="absolute inset-y-0 right-0 px-2 opacity-0 transition hover:!opacity-100 group-hover:opacity-50"
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
                 );
               })}
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label="Delete attribute"
-                onClick={() => deleteRow(r)}
-                className={`px-2 opacity-0 transition hover:!opacity-100 ${
-                  r > 0 ? "border-t border-white/10" : ""
-                } ${isTrailing ? "invisible" : "group-hover:opacity-50"}`}
-              >
-                ×
-              </button>
             </div>
           );
         })}
       </div>
-      <div className={`font-mono text-[12px] ${theme.label} opacity-80`}>
-        enter to edit · shift+enter for a new line · start lines with - for a list · cmd+backspace deletes row
-      </div>
+      <ul
+        className={`list-disc pl-4 font-mono text-[12px] ${theme.label} opacity-80`}
+      >
+        <li>enter to edit</li>
+        <li>shift+enter for a new line</li>
+        <li>start lines with - for a list</li>
+        <li>cmd+backspace deletes row</li>
+      </ul>
     </div>
   );
 }
