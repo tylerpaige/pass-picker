@@ -83,6 +83,8 @@ function DetailFooter({
 export default function App() {
   const [entries, setEntries] = useState<string[]>([]);
   const [view, setView] = useState<View>({ kind: "empty" });
+  // Bumped on save so the entry view reloads even when the name is unchanged
+  const [entryRevision, setEntryRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [focusZone, setFocusZone] = useState<FocusZone>("sidebar");
   const [deleting, setDeleting] = useState(false);
@@ -471,7 +473,7 @@ export default function App() {
                   view.kind === "edit" ||
                   view.kind === "delete") && (
                   <EntryView
-                    key={view.name}
+                    key={`${view.name}:${entryRevision}`}
                     entryName={view.name}
                     onRenamed={(newName) => {
                       gitPush().catch(() => {});
@@ -505,6 +507,7 @@ export default function App() {
           onSaved={(name) => {
             gitPush().catch(() => {});
             loadEntries();
+            setEntryRevision((r) => r + 1);
             setView({ kind: "view", name });
           }}
           onCancel={() => setView({ kind: "view", name: view.name })}
